@@ -8,7 +8,7 @@ import PredictionHistory from "./components/History/PredictionHistory.jsx";
 import HistoryDetail from "./components/History/HistoryDetail.jsx";
 import CropGuidePage from "./components/CropGuide/CropGuidePage.jsx";
 import AboutPage from "./components/About/AboutPage.jsx";
-import { getHistory, addHistoryEntry, deleteHistoryEntry, clearHistory } from "./lib/history.js";
+import { getHistory, addHistoryEntry, deleteHistoryEntry, clearHistory } from "./utils/history.js";
 
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
