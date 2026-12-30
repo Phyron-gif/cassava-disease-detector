@@ -1,55 +1,61 @@
 # Cassava Disease Detector
 
-A deep learning system that classifies cassava leaf photos into one of five categories, paired with a full-stack web app (FastAPI + React) that lets users upload a photo and get an instant diagnosis plus an AI-generated, farmer-facing recommendation.
+A computer-vision project that classifies cassava leaf images into five categories. The repository contains a PyTorch CNN training pipeline, a FastAPI inference service, and a React + Vite interface. The backend can also request a farmer-facing explanation from Google's Gemini API.
 
-## What it does
+> **Project status:** The source code, frontend history utility, training documentation, and model weights are present in this repository. The inference pipeline still needs its training-time normalization statistics restored and verified before predictions should be treated as reliable. This is a research/prototype project, not a replacement for diagnosis by an agricultural specialist.
 
-1. A custom CNN (PyTorch) is trained on cassava leaf images to classify them into:
-   - **CBB** — Cassava Bacterial Blight
-   - **CBSD** — Cassava Brown Streak Disease
-   - **CGM** — Cassava Green Mottle / Mite damage
-   - **CMD** — Cassava Mosaic Disease
-   - **Healthy**
-2. A **FastAPI** backend loads the trained model, runs inference on an uploaded photo, and calls the **Gemini API** to turn the raw prediction into a plain-language recommendation for a farmer.
-3. A **React + Vite** frontend (leaf-green theme) provides the upload UI and displays the diagnosis + recommendation.
+## Supported classes
 
-## Repository structure
+| Model label | Meaning |
+| --- | --- |
+| `CBB` | Cassava Bacterial Blight |
+| `CBSD` | Cassava Brown Streak Disease |
+| `CGM` | Cassava Green Mottle |
+| `Healthy` | Healthy leaf |
+| `CMD` | Cassava Mosaic Disease |
 
-```
+The label order is significant: it must match the class order used when the model was trained.
+
+## Project components
+
+- **Model:** Custom convolutional neural network implemented in PyTorch.
+- **Training and evaluation:** `train.py`, `model.py`, and `evaluate.py`.
+- **API:** FastAPI endpoint for image analysis and model inference.
+- **Frontend:** React + Vite image-upload interface.
+- **Recommendation support:** Gemini API integration for generating plain-language guidance from a model prediction.
+- **Prediction history:** Recent predictions are stored in the user's browser (up to 30 entries); history is not synced across devices or accounts.
+
+## Repository layout
+
+```text
 .
-├── backend/              FastAPI app — /api/analyze takes a photo, returns diagnosis + recommendation
-├── frontend/             React + Vite app, leaf-green theme
-├── model.py              CNN architecture definition (CassavaCNN)
-├── train.py              Training script (data loading, augmentation, training loop)
-├── evaluate.py           Evaluation / metrics script
-├── requirements.txt      Python dependencies for training/evaluation
-└── .gitignore
+├── backend/                  FastAPI service and model weights
+├── frontend/                 React + Vite application
+├── model.py                  CNN architecture used for training
+├── train.py                  Dataset splitting, augmentation, and training
+├── evaluate.py               Evaluation and metrics
+├── requirements.txt          Python dependencies
+└── README.md
 ```
 
-## Model architecture
+## Model and training
 
-`CassavaCNN` (defined in `model.py`) is a 5-layer convolutional network:
+The network uses five convolutional blocks with channel sizes `3 → 16 → 32 → 64 → 128 → 256`, followed by a dropout layer and a fully connected classifier. Input images are resized to `224 × 224`.
 
-- 5× `Conv2d → BatchNorm → ReLU → MaxPool` blocks (channels: 3→16→32→64→128→256)
-- Input images are resized to **224×224**, giving a 7×7×256 feature map after pooling
-- A dropout (0.3) + fully-connected head (256 → 5 classes)
+The training script expects an ImageFolder dataset with these directories:
 
-```python
-NUM_CLASSES = 5
-CLASS_NAMES = ['CBB', 'CBSD', 'CGM', 'Healthy', 'CMD']
+```text
+cassava_dataset/
+├── bacterial_blight/
+├── brown_streak_disease/
+├── green_mottle/
+├── healthy/
+└── mosaic_disease/
 ```
 
-## Training (`train.py`)
+Training uses an 80/10/10 train-validation-test split with random seed `42`, class-aware augmentation for the two minority classes, class-weighted cross-entropy loss, Adam, and a `ReduceLROnPlateau` scheduler. The best checkpoint is selected using validation accuracy.
 
-- Expects an `ImageFolder`-style dataset directory with class subfolders named:
-  `bacterial_blight`, `brown_streak_disease`, `green_mottle`, `healthy`, `mosaic_disease`
-- Splits data **80% train / 10% val / 10% test** (seeded for reproducibility)
-- Computes dataset mean/std for normalization and saves them to `normalization_stats.json` in the checkpoint directory
-- Applies standard augmentation (flip, rotation, resized crop, color jitter) plus **extra augmentation for the minority dataset folders** (`bacterial_blight`, `brown_streak_disease`) to help with class imbalance
-- Uses class-weighted `CrossEntropyLoss`, Adam optimizer, and a `ReduceLROnPlateau` scheduler
-- Saves the best-performing model (by validation accuracy) as `best_model.pt`
-
-Example run:
+Example training command:
 
 ```bash
 pip install -r requirements.txt
@@ -61,52 +67,43 @@ python train.py \
   --checkpoint-dir /path/to/checkpoints
 ```
 
-## Evaluation (`evaluate.py`)
+The training script calculates RGB channel mean and standard deviation from the training split and writes them to `normalization_stats.json` in the checkpoint directory. The dataset and this generated statistics file are not currently included in the repository.
 
-Loads a trained checkpoint and computes metrics (accuracy, confusion matrix, etc.) on a held-out test set.
+### Important inference integration note
 
-## Web app (backend + frontend)
+The training and evaluation pipelines apply the calculated normalization values. The current backend preprocessing in `backend/app/model_service.py` resizes the image and converts it to a tensor, but does not yet apply those same values. The statistics file is also absent from the committed model artifacts. Therefore, the backend inference path is not yet confirmed to reproduce the training-time preprocessing. Restore the matching `normalization_stats.json` and update backend preprocessing before relying on prediction quality. Do not substitute guessed mean/std values.
 
-The `backend/` and `frontend/` folders make up the deployable app that wraps the trained model.
+The committed weights are located at `backend/weights/cassava_model.pt`. They are loaded as a state dictionary using the backend architecture definition.
 
-### Model weights
-
-The backend loads the trained weights from `backend/weights/`, in either of two formats:
-
-- **TorchScript** (`torch.jit.save(...)`) — self-contained.
-- **State dict** (`torch.save(model.state_dict(), ...)`) — paired with the `CassavaCNN` class in `backend/app/model_def/architecture.py`.
-
-The backend's `IMG_SIZE` (set via `.env`) matches the size the model was trained at — `224` in this repo — and `CLASS_NAMES` in `backend/app/config.py` matches the exact class order the model was trained with (`CBB, CBSD, CGM, CMD, Healthy`), since a mismatch here silently mislabels every prediction rather than causing a crash.
-
-### Backend setup
+## Running the backend
 
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+python -m venv .venv
+
+# macOS/Linux
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\\Scripts\\Activate.ps1
+
 pip install -r requirements.txt
-
 cp .env.example .env
-```
-
-`.env` variables:
-
-| Variable              | Purpose                                                                 |
-|-----------------------|--------------------------------------------------------------------------|
-| `MODEL_WEIGHTS_PATH`  | Path to the weights file (default `weights/cassava_model.pt`)           |
-| `IMG_SIZE`             | Matches the size the model was trained at                               |
-| `GEMINI_API_KEY`       | Key from https://aistudio.google.com/apikey                             |
-| `GEMINI_MODEL`         | Defaults to `gemini-flash-latest`                                       |
-
-Run the server:
-
-```bash
 uvicorn app.main:app --reload --port 8000
 ```
 
-`http://127.0.0.1:8000/api/health` returns `{"status":"ok"}` once the model loads successfully.
+Configure the following values in `.env`:
 
-### Frontend setup
+| Variable | Purpose |
+| --- | --- |
+| `MODEL_WEIGHTS_PATH` | Model weights path; defaults to `weights/cassava_model.pt` |
+| `IMG_SIZE` | Model input size; defaults to `224` |
+| `GEMINI_API_KEY` | Gemini API key |
+| `GEMINI_MODEL` | Gemini model name |
+
+The API health endpoint is `http://127.0.0.1:8000/api/health`.
+
+## Running the frontend
 
 ```bash
 cd frontend
@@ -114,44 +111,32 @@ npm install
 npm run dev
 ```
 
-The app runs at `http://localhost:5173` — upload a leaf photo and hit **Analyze**.
+Vite serves the frontend at `http://localhost:5173` by default. The backend must also be running for image analysis.
 
-## How a request flows
+## Request flow
 
-1. The React app sends the image as `multipart/form-data` to `POST /api/analyze`.
-2. FastAPI preprocesses it (resize + normalize) and runs it through the PyTorch model.
-3. The predicted class + confidence are sent to Gemini with a prompt asking for a farmer-facing recommendation.
-4. Both the raw prediction and the recommendation are returned in a single response. If Gemini fails (bad key, rate limit, etc.), the diagnosis still shows — a `recommendation_error` field is set instead of `recommendation`, and the UI surfaces that separately rather than failing the whole request.
+1. A user selects a cassava leaf image in the React interface.
+2. The frontend sends the image to the FastAPI analysis endpoint.
+3. The backend preprocesses the image and runs the model.
+4. The predicted class and confidence can be passed to Gemini to generate farmer-facing guidance.
+5. The API returns the model result and recommendation response to the frontend.
 
-## Known gaps / roadmap
+If Gemini is unavailable, the application is designed to keep the model result separate from the recommendation error.
 
-- No confidence threshold or "inconclusive" state — a top prediction is always shown even at low confidence (the recommendation text mentions low confidence, but the UI doesn't visually flag it yet).
-- Prediction history is stored locally in the browser (up to 30 recent entries); it is not synced across devices or accounts.
-- There is no confidence threshold or explicit inconclusive result yet, so users should treat predictions as decision support and confirm uncertain cases with an agricultural extension officer.
-- The trained model weights are currently included at `backend/weights/cassava_model.pt`. Keep API keys and local `.env` files out of version control.
+## Current limitations
 
-## Requirements
+- Training-time normalization statistics are not committed, and backend preprocessing has not yet been aligned with training/evaluation preprocessing.
+- No confidence threshold or explicit inconclusive state is implemented; low-confidence outputs can still show a top class.
+- Browser prediction history is local to one browser and device.
+- The project has not been independently validated as an agricultural diagnostic tool. Users should seek confirmation from an agricultural extension officer, especially for uncertain results.
+- Dataset files are not included in this repository.
 
-```
-torch>=2.2
-torchvision>=0.17
-numpy
-pandas
-matplotlib
-scikit-learn
-Pillow
-fastapi
-uvicorn[standard]
-python-multipart
-pydantic
-```
-
-## Team 
+## Team
 
 - Sebenemaryam Ashebir Asnake
-- Jedidiah Klenam Dogbey 
+- Jedidiah Klenam Dogbey
 - Tracy-Phyron Jinor
 
 ## License
 
-No license specified yet.
+No license has been specified.
