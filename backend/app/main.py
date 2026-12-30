@@ -1,6 +1,5 @@
 import io
-from dotenv import load_dotenv 
-load_dotenv() 
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
@@ -11,7 +10,7 @@ app = FastAPI(title="Cassava Leaf Disease Detector")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -35,23 +34,29 @@ async def analyze(file: UploadFile = File(...)):
 
     try:
         contents = await file.read()
-        image = Image.open(io.BytesIO(contents))
+        image = Image.open(io.BytesIO(contents)).convert("RGB")
     except Exception:
-        raise HTTPException(status_code=400, detail="Couldn't read that image — try a different file.")
+        raise HTTPException(
+            status_code=400,
+            detail="Couldn't read that image — try a different file.",
+        )
 
     try:
         prediction = model_service.predict(image)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Model prediction failed: {e}")
+    except Exception:
+        raise HTTPException(
+            status_code=500,
+            detail="Model prediction failed. Check the backend logs.",
+        )
 
     try:
         recommendation = gemini_service.get_recommendation(
             prediction["predicted_class"], prediction["confidence"]
         )
-    except Exception as e:
-        # Prediction still succeeded  surface the Gemini failure separately
-        # instead of failing the whole request, so the UI can still show the CNN result.
+    except Exception as error:
+        # Keep a successful model prediction even if the optional Gemini
+        # recommendation service is unavailable.
         recommendation = None
-        prediction["recommendation_error"] = str(e)
+        prediction["recommendation_error"] = str(error)
 
     return {**prediction, "recommendation": recommendation}
