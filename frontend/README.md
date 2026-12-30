@@ -1,45 +1,44 @@
-# CassavaCare — Frontend Redesign
+# CassavaCare frontend
 
-Redesign of the cassava leaf disease detector frontend into a dashboard-style
-agricultural AI product, built to the spec in `CassavaCare_Frontend_Redesign_Prompt.pdf`.
+React + Vite interface for the Cassava Disease Detector. It provides a dashboard, image-upload flow, prediction results, browser-local prediction history, crop guide, and project information.
 
-## What changed vs. the original
+## Features
 
-- Two-panel form → full app shell: dark forest-green sidebar, page header, card-based layout.
-- Added pages: **Dashboard** (overview), **Disease Detection** (the original flow, redesigned),
-  **Prediction History** (local, via `localStorage`), **Crop Guide**, **About**.
-- Redesigned upload flow, image preview, circular confidence gauge, animated probability bars,
-  polished empty/loading/error states, and an "Understanding the Prediction" explainability
-  placeholder ready for a future Grad-CAM image.
-- Component architecture split into `Layout/`, `Dashboard/`, `Detection/`, `Results/`,
-  `History/`, `CropGuide/`, `About/`, `Common/`.
+- Cassava leaf image upload and preview.
+- Prediction class, confidence, and class probability display.
+- Loading, empty, and error states.
+- Prediction history stored locally in the browser (up to 30 entries).
+- Responsive dashboard-style interface.
 
-## What did NOT change
-
-- `src/api.js` — same `baseURL: http://127.0.0.1:8001/api/`.
-- The `POST /api/analyze` request: still sends `file` as `multipart/form-data`.
-- The response fields consumed: `predicted_class`, `confidence`, `probabilities`,
-  `recommendation`, `recommendation_error`.
-
-If your backend ever adds a Grad-CAM URL to the response, pass it as
-`result.gradcam_url` — `ExplainabilityCard` already knows how to render it.
-
-## Running it
+## Run locally
 
 ```bash
 npm install
-npm run dev      # starts on http://localhost:5173
+npm run dev
 ```
 
-Make sure your FastAPI backend is running on `127.0.0.1:8001` first (or update
-`src/api.js` if it's somewhere else).
+The development server runs at `http://localhost:5173`.
 
-## Notes / things you might want to change next
+Start the FastAPI backend separately. The frontend defaults to:
 
-- Prediction history is local-only (`src/lib/history.js`). If you build a real
-  history endpoint later, that's the only file that needs to change.
-- Crop Guide copy (`src/lib/diseaseInfo.js`) is general background info, not
-  treatment advice — worth reviewing with whoever's checking the project for
-  accuracy before you present it.
-- Colors, spacing, and radii are all CSS variables at the top of
-  `src/styles/theme.css` if you want to tweak the palette.
+```text
+http://127.0.0.1:8000/api/
+```
+
+To use a different backend URL, create a `.env.local` file in this directory:
+
+```env
+VITE_API_BASE_URL=http://127.0.0.1:8000/api/
+```
+
+Restart the Vite development server after changing environment variables.
+
+## Prediction history
+
+History is stored in the current browser using `localStorage`, through `src/utils/history.js`. It is not linked to a user account and does not sync across browsers or devices.
+
+## Important notes
+
+- The frontend displays model outputs; it does not independently verify disease diagnoses.
+- The crop guide is general educational information, not professional treatment advice.
+- The explainability area is a UI placeholder until a Grad-CAM result is provided by the backend.
