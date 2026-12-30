@@ -45,7 +45,7 @@ CLASS_NAMES = ['CBB', 'CBSD', 'CGM', 'Healthy', 'CMD']
   `bacterial_blight`, `brown_streak_disease`, `green_mottle`, `healthy`, `mosaic_disease`
 - Splits data **80% train / 10% val / 10% test** (seeded for reproducibility)
 - Computes dataset mean/std for normalization and saves them to `normalization_stats.json` in the checkpoint directory
-- Applies standard augmentation (flip, rotation, resized crop, color jitter) plus **extra augmentation for the minority classes** (`CBSD`, `CBB`) to help with class imbalance
+- Applies standard augmentation (flip, rotation, resized crop, color jitter) plus **extra augmentation for the minority dataset folders** (`bacterial_blight`, `brown_streak_disease`) to help with class imbalance
 - Uses class-weighted `CrossEntropyLoss`, Adam optimizer, and a `ReduceLROnPlateau` scheduler
 - Saves the best-performing model (by validation accuracy) as `best_model.pt`
 
@@ -126,8 +126,9 @@ The app runs at `http://localhost:5173` — upload a leaf photo and hit **Analyz
 ## Known gaps / roadmap
 
 - No confidence threshold or "inconclusive" state — a top prediction is always shown even at low confidence (the recommendation text mentions low confidence, but the UI doesn't visually flag it yet).
-- No history of past scans.
-- `weights/` and `.env` stay untracked via `.gitignore`.
+- Prediction history is stored locally in the browser (up to 30 recent entries); it is not synced across devices or accounts.
+- There is no confidence threshold or explicit inconclusive result yet, so users should treat predictions as decision support and confirm uncertain cases with an agricultural extension officer.
+- The trained model weights are currently included at `backend/weights/cassava_model.pt`. Keep API keys and local `.env` files out of version control.
 
 ## Requirements
 
