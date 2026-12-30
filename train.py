@@ -35,8 +35,8 @@ IMG_SIZE = 224
 BATCH_SIZE = 32
 
 MINORITY_CLASS_NAMES = [
-    "CBSD",
-    "CBB"
+    "bacterial_blight",
+    "brown_streak_disease"
 ]
 
 
